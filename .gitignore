@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment variables & secrets
+.env
+.env.local
+.env.*.local
+.firebaserc
+
+# Firebase & local caches
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Superpowers local execution ledger
+.superpowers/
+
+# Local design inspirations & personal test photos
+inspirations/
+test_images/
+
+# Editor / OS files
+.DS_Store
+Thumbs.db
+*.local
+*.tsbuildinfo

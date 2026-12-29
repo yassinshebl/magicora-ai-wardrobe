@@ -1,0 +1,603 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model - MAGiCORA Private Wardrobe PWA (v1.5B)
+// ===============================================================
+//
+// Collection: allowedUsers
+// Document ID: {email} (lowercase verified Google email, admin-seeded via Firebase Console)
+// Fields:
+//   - (admin-managed marker document; zero client writes; no list queries)
+// Access:
+//   - get: authenticated user with email_verified == true and token email == {email}
+//   - list, write: denied
+//
+// Collection: appConfig
+// Document ID: 'ai' only (admin-seeded via Firebase Console)
+// Fields:
+//   - geminiApiKey: string (admin-managed shared Gemini API key; zero client writes)
+// Access:
+//   - get: isAllowedUser() && docId == 'ai'
+//   - list, write: denied
+//
+// Collection: users
+// Document ID: {userId} (matches request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, == userId)
+//   - displayName: string (required, <= 100 chars)
+//   - firstName: string or null (optional, <= 60 chars)
+//   - lastName: string or null (optional, <= 60 chars)
+//   - email: string (required, immutable, == request.auth.token.email)
+//   - language: string (required, 'en' or 'ar')
+//   - onboardingCompleted: bool (required)
+//   - preferences: map (required, required keys: favoriteColors, preferredStyles, preferredFit;
+//                       optional/nullable keys: gender, heightCm, weightKg, hijab, weekStartDay)
+//       - favoriteColors: list (required, <= 20 items)
+//       - preferredStyles: list (required, <= 20 items)
+//       - preferredFit: string (required, <= 40 chars)
+//       - gender: string or null (optional, in ['female', 'male', 'unspecified'])
+//       - heightCm: int or null (optional, 100..250)
+//       - weightKg: int or null (optional, 30..250)
+//       - hijab: bool or null (optional)
+//       - weekStartDay: string or null (optional, in ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'])
+//   - updatedAt: int (> 0) or timestamp (required)
+// Access:
+//   - read, create, update: isOwner(userId) only; delete: denied
+//
+// Collection: users/{userId}/avatars
+// Document ID: 'primary' only
+// Fields:
+//   - imageDataUrl: string (required, starts with 'data:image/', <= 550000 chars)
+//   - byteSize: int (required, > 0 && <= 420000)
+//   - consentAcceptedAt: int (> 0), timestamp, or null (optional/nullable)
+//   - updatedAt: int (> 0) or timestamp (required)
+// Access:
+//   - read, create, update, delete: isOwner(userId) && avatarId == 'primary'
+//
+// Collection: users/{userId}/wardrobe
+// Document ID: {itemId}
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - category: string (required, in ['tops','jackets','pants','skirts','dresses','abayas','sets','activewear','shoes','bags','scarves','jewelry','accessories'])
+//   - color: string (required, 0..60 chars)
+//   - colorHex: string or null (optional, <= 16 chars)
+//   - visualDescription: string or null (optional, <= 400 chars)
+//   - styleTags: list (required, <= 12 items)
+//   - imageDataUrl: string (required, starts with 'data:image/', <= 550000 chars)
+//   - byteSize: int (required, > 0 && <= 420000)
+//   - isFavorite: bool (required)
+//   - createdAt: int (> 0) or timestamp (required, immutable on update)
+// Access:
+//   - read, create, update, delete: isOwner(userId)
+//
+// Collection: users/{userId}/outfits
+// Document ID: {outfitId}
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - itemIds: list (required, 1..15 items)
+//   - source: string (required, in ['manual','magic-mood','recreate'])
+//   - mood: string (optional, <= 50 chars)
+//   - style: string (optional, <= 50 chars)
+//   - occasion: string (optional, <= 120 chars)
+//   - explanation: string (optional, <= 800 chars)
+//   - isFavorite: bool (required)
+//   - createdAt: int (> 0) or timestamp (required, immutable on update)
+// Access:
+//   - read, create, update, delete: isOwner(userId)
+//
+// Collection: users/{userId}/looks
+// Document ID: {lookId}
+// Fields:
+//   - outfitId: string (optional, <= 120 chars)
+//   - itemIds: list (required, 1..15 items)
+//   - resultImageDataUrl: string (required, starts with 'data:image/', <= 550000 chars)
+//   - byteSize: int (required, > 0 && <= 420000)
+//   - modelUsed: string (required, 1..100 chars)
+//   - isFavorite: bool (required)
+//   - createdAt: int (> 0) or timestamp (required, immutable on update)
+// Access:
+//   - read, create, update, delete: isOwner(userId)
+//
+// Collection: users/{userId}/styleMemory
+// Document ID: {eventId}
+// Fields:
+//   - action: string (required, in ['love','dislike','swap','save'])
+//   - itemIds: list (required, <= 15 items)
+//   - mood: string (optional, <= 50 chars)
+//   - style: string (optional, <= 50 chars)
+//   - note: string (optional, <= 300 chars)
+//   - createdAt: int (> 0) or timestamp (required)
+// Access:
+//   - read, create, delete: isOwner(userId); update: denied
+//
+// Collection: users/{userId}/weekSchedule
+// Document ID: {dayKey} (ISO date 'YYYY-MM-DD' or legacy weekday in ['sat','sun','mon','tue','wed','thu','fri'])
+// Fields:
+//   - dayKey: string (required, matches {dayKey}, ISO date 'YYYY-MM-DD' or legacy weekday in ['sat','sun','mon','tue','wed','thu','fri'])
+//   - slots: list of maps (required, <= 3 items)
+//       - id: string (required, 1..60 chars)
+//       - outfitName: string (required, 1..120 chars)
+//       - itemIds: list (required, 1..15 items)
+//       - outfitId: string or null (optional, <= 120 chars)
+//       - occasion: string or null (optional, <= 40 chars)
+//   - updatedAt: int (> 0) or timestamp (required)
+// Access:
+//   - read, create, update, delete: isOwner(userId)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAllowedUser() {
+      return isAuthenticated() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0 &&
+             exists(/databases/$(database)/documents/allowedUsers/$(request.auth.token.email));
+    }
+
+    function isOwner(userId) {
+      return isAllowedUser() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+             request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidNonEmptyList(listVal, minSize, maxSize) {
+      return listVal is list &&
+             listVal.size() >= minSize &&
+             listVal.size() <= maxSize;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalEnum(data, field, allowedValues) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field] in allowedValues);
+    }
+
+    function isValidOptionalIntRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is int &&
+              data[field] >= minVal &&
+              data[field] <= maxVal);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is bool;
+    }
+
+    function isValidTimestampOrMillis(val) {
+      return val is timestamp || (val is int && val > 0);
+    }
+
+    function isValidNullableTimestampOrMillis(val) {
+      return val == null || isValidTimestampOrMillis(val);
+    }
+
+    function isValidImageDataUrl(val) {
+      return val is string &&
+             val.size() > 11 &&
+             val.size() <= 550000 &&
+             val[0:11] == 'data:image/';
+    }
+
+    function isValidImageByteSize(val) {
+      return val is int && val > 0 && val <= 420000;
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUserPreferences(prefs) {
+      return prefs is map &&
+             prefs.keys().hasAll(['favoriteColors', 'preferredStyles', 'preferredFit']) &&
+             prefs.keys().hasOnly([
+               'favoriteColors',
+               'preferredStyles',
+               'preferredFit',
+               'gender',
+               'heightCm',
+               'weightKg',
+               'hijab',
+               'weekStartDay'
+             ]) &&
+             isValidList(prefs.favoriteColors, 20) &&
+             isValidList(prefs.preferredStyles, 20) &&
+             prefs.preferredFit is string &&
+             prefs.preferredFit.size() <= 40 &&
+             isValidOptionalEnum(prefs, 'gender', ['female', 'male', 'unspecified']) &&
+             isValidOptionalIntRange(prefs, 'heightCm', 100, 250) &&
+             isValidOptionalIntRange(prefs, 'weightKg', 30, 250) &&
+             isValidOptionalBool(prefs, 'hijab') &&
+             isValidOptionalEnum(prefs, 'weekStartDay', [
+               'sat',
+               'sun',
+               'mon',
+               'tue',
+               'wed',
+               'thu',
+               'fri'
+             ]);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return hasRequiredFields([
+               'uid',
+               'displayName',
+               'email',
+               'language',
+               'onboardingCompleted',
+               'preferences',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'uid',
+               'displayName',
+               'firstName',
+               'lastName',
+               'email',
+               'language',
+               'onboardingCompleted',
+               'preferences',
+               'updatedAt'
+             ]) &&
+             data.uid is string &&
+             data.uid == userId &&
+             data.displayName is string &&
+             data.displayName.size() <= 100 &&
+             isValidOptionalString(data, 'firstName', 60) &&
+             isValidOptionalString(data, 'lastName', 60) &&
+             data.email is string &&
+             data.email == request.auth.token.email &&
+             data.language is string &&
+             data.language in ['en', 'ar'] &&
+             data.onboardingCompleted is bool &&
+             isValidUserPreferences(data.preferences) &&
+             isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    function isValidAvatar(data) {
+      return hasRequiredFields([
+               'imageDataUrl',
+               'byteSize',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'imageDataUrl',
+               'byteSize',
+               'consentAcceptedAt',
+               'updatedAt'
+             ]) &&
+             isValidImageDataUrl(data.imageDataUrl) &&
+             isValidImageByteSize(data.byteSize) &&
+             (!('consentAcceptedAt' in data) ||
+              isValidNullableTimestampOrMillis(data.consentAcceptedAt)) &&
+             isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    function isValidWardrobeItem(data) {
+      return hasRequiredFields([
+               'name',
+               'category',
+               'color',
+               'styleTags',
+               'imageDataUrl',
+               'byteSize',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'name',
+               'category',
+               'color',
+               'colorHex',
+               'visualDescription',
+               'styleTags',
+               'imageDataUrl',
+               'byteSize',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             data.category is string &&
+             data.category in [
+               'tops',
+               'jackets',
+               'pants',
+               'skirts',
+               'dresses',
+               'abayas',
+               'sets',
+               'activewear',
+               'shoes',
+               'bags',
+               'scarves',
+               'jewelry',
+               'accessories'
+             ] &&
+             data.color is string &&
+             data.color.size() <= 60 &&
+             isValidOptionalString(data, 'colorHex', 16) &&
+             isValidOptionalString(data, 'visualDescription', 400) &&
+             isValidList(data.styleTags, 12) &&
+             isValidImageDataUrl(data.imageDataUrl) &&
+             isValidImageByteSize(data.byteSize) &&
+             data.isFavorite is bool &&
+             isValidTimestampOrMillis(data.createdAt);
+    }
+
+    function isValidOutfit(data) {
+      return hasRequiredFields([
+               'name',
+               'itemIds',
+               'source',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'name',
+               'itemIds',
+               'source',
+               'mood',
+               'style',
+               'occasion',
+               'explanation',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 120 &&
+             isValidNonEmptyList(data.itemIds, 1, 15) &&
+             data.source is string &&
+             data.source in ['manual', 'magic-mood', 'recreate'] &&
+             isValidOptionalString(data, 'mood', 50) &&
+             isValidOptionalString(data, 'style', 50) &&
+             isValidOptionalString(data, 'occasion', 120) &&
+             isValidOptionalString(data, 'explanation', 800) &&
+             data.isFavorite is bool &&
+             isValidTimestampOrMillis(data.createdAt);
+    }
+
+    function isValidLook(data) {
+      return hasRequiredFields([
+               'itemIds',
+               'resultImageDataUrl',
+               'byteSize',
+               'modelUsed',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'outfitId',
+               'itemIds',
+               'resultImageDataUrl',
+               'byteSize',
+               'modelUsed',
+               'isFavorite',
+               'createdAt'
+             ]) &&
+             isValidOptionalString(data, 'outfitId', 120) &&
+             isValidNonEmptyList(data.itemIds, 1, 15) &&
+             isValidImageDataUrl(data.resultImageDataUrl) &&
+             isValidImageByteSize(data.byteSize) &&
+             data.modelUsed is string &&
+             data.modelUsed.size() >= 1 &&
+             data.modelUsed.size() <= 100 &&
+             data.isFavorite is bool &&
+             isValidTimestampOrMillis(data.createdAt);
+    }
+
+    function isValidStyleMemoryEvent(data) {
+      return hasRequiredFields([
+               'action',
+               'itemIds',
+               'createdAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'action',
+               'itemIds',
+               'mood',
+               'style',
+               'note',
+               'createdAt'
+             ]) &&
+             data.action is string &&
+             data.action in ['love', 'dislike', 'swap', 'save'] &&
+             isValidList(data.itemIds, 15) &&
+             isValidOptionalString(data, 'mood', 50) &&
+             isValidOptionalString(data, 'style', 50) &&
+             isValidOptionalString(data, 'note', 300) &&
+             isValidTimestampOrMillis(data.createdAt);
+    }
+
+    function isValidPlannedSlot(slot) {
+      return slot is map &&
+             slot.keys().hasAll(['id', 'outfitName', 'itemIds']) &&
+             slot.keys().hasOnly([
+               'id',
+               'outfitName',
+               'itemIds',
+               'outfitId',
+               'occasion'
+             ]) &&
+             slot.id is string &&
+             slot.id.size() >= 1 &&
+             slot.id.size() <= 60 &&
+             slot.outfitName is string &&
+             slot.outfitName.size() >= 1 &&
+             slot.outfitName.size() <= 120 &&
+             isValidNonEmptyList(slot.itemIds, 1, 15) &&
+             isValidOptionalString(slot, 'outfitId', 120) &&
+             isValidOptionalString(slot, 'occasion', 40);
+    }
+
+    function isValidDaySchedule(data, dayKey) {
+      return hasRequiredFields([
+               'dayKey',
+               'slots',
+               'updatedAt'
+             ]) &&
+             hasOnlyAllowedFields([
+               'dayKey',
+               'slots',
+               'updatedAt'
+             ]) &&
+             data.dayKey is string &&
+             data.dayKey == dayKey &&
+             (
+               data.dayKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$') ||
+               data.dayKey in ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri']
+             ) &&
+             data.slots is list &&
+             data.slots.size() <= 3 &&
+             (data.slots.size() < 1 || isValidPlannedSlot(data.slots[0])) &&
+             (data.slots.size() < 2 || isValidPlannedSlot(data.slots[1])) &&
+             (data.slots.size() < 3 || isValidPlannedSlot(data.slots[2])) &&
+             isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Privacy-safe 2-user allowlist (seeded by admins in Firebase Console).
+    // Clients can only check their own verified email; listing and writing are blocked.
+    match /allowedUsers/{email} {
+      allow get: if isAuthenticated() &&
+                    request.auth.token.email_verified == true &&
+                    request.auth.token.email is string &&
+                    request.auth.token.email == email;
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Shared read-only AI configuration (seeded by admins in Firebase Console).
+    // Only allowlisted users can fetch the 'ai' document; listing and all writes are blocked.
+    match /appConfig/{docId} {
+      allow get: if isAllowedUser() && docId == 'ai';
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Per-user private profile and subcollections (strict owner isolation).
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       uidUnchanged() &&
+                       isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId) &&
+                       uidNotModified() &&
+                       areImmutableFieldsUnchanged(['uid', 'email']) &&
+                       isValidUserProfile(request.resource.data, userId);
+      allow delete: if false;
+
+      match /avatars/{avatarId} {
+        allow read: if isOwner(userId) && avatarId == 'primary';
+        allow create: if isOwner(userId) &&
+                         avatarId == 'primary' &&
+                         isValidAvatar(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         avatarId == 'primary' &&
+                         isValidAvatar(request.resource.data);
+        allow delete: if isOwner(userId) && avatarId == 'primary';
+      }
+
+      match /wardrobe/{itemId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidWardrobeItem(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidWardrobeItem(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /outfits/{outfitId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidOutfit(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidOutfit(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /looks/{lookId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidLook(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['createdAt']) &&
+                         isValidLook(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /styleMemory/{eventId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidStyleMemoryEvent(request.resource.data);
+        allow update: if false;
+        allow delete: if isOwner(userId);
+      }
+
+      match /weekSchedule/{dayKey} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidDaySchedule(request.resource.data, dayKey);
+        allow update: if isOwner(userId) &&
+                         isValidDaySchedule(request.resource.data, dayKey);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

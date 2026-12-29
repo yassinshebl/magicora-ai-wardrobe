@@ -1,0 +1,212 @@
+@import "tailwindcss";
+@import "./tokens.css";
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-ivory);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+
+  html[dir="rtl"] body,
+  html[dir="rtl"] h1,
+  html[dir="rtl"] h2,
+  html[dir="rtl"] h3,
+  html[dir="rtl"] .font-editorial {
+    font-family: var(--font-arabic);
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.editorial-card {
+  background: var(--color-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.editorial-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--color-burgundy-dark);
+}
+
+.editorial-divider::before,
+.editorial-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-btn);
+  background: var(--color-burgundy);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  border: 1px solid var(--color-burgundy);
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.14s ease, box-shadow 0.18s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-burgundy-dark);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-primary:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: var(--radius-btn);
+  background: var(--color-card);
+  color: var(--color-burgundy-dark);
+  font-weight: 600;
+  font-size: 0.88rem;
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--color-beige);
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-magic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-btn);
+  background: linear-gradient(135deg, var(--color-burgundy) 0%, var(--color-ai-gradient-end) 100%);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.92rem;
+  border: 1px solid color-mix(in srgb, var(--color-gold) 45%, var(--color-burgundy));
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--color-burgundy-dark) 50%, transparent);
+  cursor: pointer;
+  transition: filter 0.18s ease, transform 0.14s ease;
+}
+
+.btn-magic:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-magic:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-magic:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.safe-pb {
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+@keyframes gentleFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: gentleFadeIn 0.22s ease;
+}
+
+@keyframes magicShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.magic-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--color-beige) 25%,
+    color-mix(in srgb, var(--color-gold) 24%, var(--color-ivory)) 50%,
+    var(--color-beige) 75%
+  );
+  background-size: 200% 100%;
+  animation: magicShimmer 1.6s infinite linear;
+}
+
+@keyframes splashFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.splash-bar {
+  animation: splashFill 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

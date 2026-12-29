@@ -1,0 +1,34 @@
+:root {
+  /* Approved MAGiCORA palette from inspirations/magicora_app_design_mockup_color_tokens.html */
+  --color-burgundy: #631722;
+  --color-burgundy-dark: #4B1019;
+  --color-burgundy-soft: #F4E9EB;
+  --color-ai-gradient-end: #8A2838;
+  --color-ivory: #F9F5F0;
+  --color-beige: #EDE4DA;
+  --color-card: #FFFFFF;
+  --color-gold: #C5A36B;
+
+  /* Semantic tokens derived from brand palette */
+  --text-primary: var(--color-burgundy-dark);
+  --text-secondary: #6E5659;
+  --text-muted: #968184;
+  --border-subtle: color-mix(in srgb, var(--color-gold) 24%, var(--color-beige));
+  --border-soft: var(--color-beige);
+  --shadow-card: 0 10px 28px -10px color-mix(in srgb, var(--color-burgundy-dark) 12%, transparent);
+  --shadow-soft: 0 4px 14px -4px color-mix(in srgb, var(--color-burgundy-dark) 10%, transparent);
+
+  /* Status colors */
+  --color-success: #4D7358;
+  --color-error: #B23A48;
+
+  /* Radii */
+  --radius-card: 16px;
+  --radius-btn: 10px;
+  --radius-chip: 999px;
+
+  /* Typography */
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-arabic: 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, sans-serif;
+}
